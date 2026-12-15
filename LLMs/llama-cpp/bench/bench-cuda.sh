@@ -3,8 +3,8 @@
 #  llama.cpp — CUDA (NVIDIA GPU) inference benchmark
 #  Uses:  ghcr.io/ggml-org/llama.cpp:full-cuda  (contains llama-bench)
 #
-#  Requires the NVIDIA Container Toolkit on the host (nvidia-container-toolkit),
-#  so that `docker run --gpus all` can expose the GPU(s) to the container.
+#  No nvidia-container-toolkit needed: GPU devices and driver libs are
+#  passed through manually (--device /dev/nvidia*, host libcuda bind-mount).
 #
 #  Usage:
 #    ./bench-cuda.sh               # run benchmark (auto-creates .env on first run)
@@ -46,7 +46,7 @@ BENCH_RESULTS_DIR="${BENCH_RESULTS_DIR:-${SCRIPT_DIR}/results}"
 # CUDA_VISIBLE_DEVICES restricts which NVIDIA GPUs are visible inside the
 # container. Empty/unset = all GPUs. Comma-separated indices, e.g. "0" or "0,1".
 CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-}"
-BENCH_SPLIT_MODE="${BENCH_SPLIT_MODE:-tensor}"
+BENCH_SPLIT_MODE="${BENCH_SPLIT_MODE:-none}"
 BENCH_TENSOR_SPLIT="${BENCH_TENSOR_SPLIT:-1/1}"
 BENCH_MAIN_GPU="${BENCH_MAIN_GPU:-0}"
 BENCH_FLASH_ATTN="${BENCH_FLASH_ATTN:-on}"
@@ -77,11 +77,24 @@ SPLIT_FLAGS=(-sm "${BENCH_SPLIT_MODE}")
 if [[ "${BENCH_SPLIT_MODE}" != "none" ]]; then
     SPLIT_FLAGS+=(-ts "${BENCH_TENSOR_SPLIT}" -mg "${BENCH_MAIN_GPU}")
 fi
-# ── GPU exposure (--gpus) + optional device restriction via env ───────────────
-# "--gpus all" lets the NVIDIA Container Toolkit expose every GPU to the
-# container; CUDA_VISIBLE_DEVICES then narrows the selection inside it.
-GPU_FLAGS=(--gpus all)
-ENV_FLAGS=()
+# ── GPU exposure: manual passthrough (no nvidia-container-toolkit) ────────────
+GPU_FLAGS=()
+for d in /dev/nvidia0 /dev/nvidiactl /dev/nvidia-uvm /dev/nvidia-uvm-tools /dev/nvidia-modeset; do
+    [[ -e "$d" ]] && GPU_FLAGS+=(--device "$d")
+done
+[[ -e /dev/nvidia0 && -e /dev/nvidiactl ]] || die "/dev/nvidia* not found; driver not loaded?"
+
+NV_LIB_DIR=/usr/local/nvidia-host
+for lib in libcuda.so.1 libnvidia-ml.so.1 libnvidia-ptxjitcompiler.so.1 libnvidia-nvvm.so.4; do
+    src="$(ldconfig -p | awk -v l="$lib" '$1==l && /x86-64/ {print $NF}' | sed -n 1p)"
+    if [[ -n "$src" ]]; then
+        GPU_FLAGS+=(-v "$(readlink -f "$src"):${NV_LIB_DIR}/${lib}:ro")
+    elif [[ "$lib" == libcuda.so.1 ]]; then
+        die "libcuda.so.1 not found on host (ldconfig -p | grep libcuda)"
+    fi
+done
+
+ENV_FLAGS=(-e "LD_LIBRARY_PATH=${NV_LIB_DIR}")
 if [[ -n "$CUDA_VISIBLE_DEVICES" ]]; then
     ENV_FLAGS+=(-e CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES}")
 fi
