@@ -110,8 +110,10 @@ LLAMA_MAIN_GPU=0
 # Increase to 4 if you have headroom (larger VRAM / smaller model).
 LLAMA_PARALLEL=1
 
-# CPU threads — used mainly for the embedding layer when GPU_LAYERS=99.
-LLAMA_CPU_THREADS=8
+# CPU threads. -1 = auto (physical cores; P-cores on hybrid Intel CPUs).
+# Auto ignores docker CPU limits, set a number if you limit the container.
+# Matters mostly when part of the model runs on the CPU.
+LLAMA_CPU_THREADS=-1
 
 # KV cache quantization.
 # K (Keys) are more critical for accuracy: they affect attention scoring (where the model "looks").

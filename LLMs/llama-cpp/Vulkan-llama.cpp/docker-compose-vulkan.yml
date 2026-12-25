@@ -55,8 +55,8 @@ services:
     command: >
       --device ${LLAMA_VULKAN_DEVICE:-Vulkan0}
       --alias "${LLAMA_ALIAS:-local-model}"
-      --threads ${LLAMA_CPU_THREADS:-4}
-      --threads-batch ${LLAMA_CPU_THREADS:-4}
+      --threads ${LLAMA_CPU_THREADS:--1}
+      --threads-batch ${LLAMA_CPU_THREADS:--1}
       --sleep-idle-seconds ${LLAMA_SLEEP_IDLE:-300}
       --warmup
       ${LLAMA_DEFAULT_LLM_PRESET:-}
