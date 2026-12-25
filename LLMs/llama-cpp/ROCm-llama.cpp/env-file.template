@@ -82,9 +82,10 @@ LLAMA_CONT_BATCHING=true
 # 'auto' = let llama.cpp decide based on model and hardware capabilities
 LLAMA_FLASH_ATTN=on
 
-# 99 = offload all layers to VRAM (recommended).
-# Set an exact number only if you want to deliberately CPU-offload some layers.
-LLAMA_GPU_LAYERS=99
+# auto  = with split mode 'layer' or 'row' --fit picks what goes to VRAM, the rest stays in RAM;
+#         with 'tensor' --fit is not available and all layers go to the GPUs.
+# Set an exact number to offload only part of the layers.
+LLAMA_GPU_LAYERS=auto
 
 # Split the model across multiple GPUs:
 #   - none: use one GPU only
@@ -95,8 +96,12 @@ LLAMA_GPU_LAYERS=99
 LLAMA_SPLIT_MODE=tensor
 #LLAMA_SPLIT_MODE=layer
 #LLAMA_SPLIT_MODE=row
-# Fraction of the model to offload to each GPU, comma-separated list of proportions
-LLAMA_TENSOR_SPLIT=1,1
+# GPUs are split automatically. To set the ratio by hand (e.g. 75% / 25%):
+# LLAMA_EXTRA_ARGS='--tensor-split 3,1'
+# Note: --fit (auto-placement between VRAM and RAM) does not work
+#   - with split mode 'tensor';
+#   - with a manual --tensor-split on 2+ GPUs (in 'layer' mode too).
+# In both cases, if the model does not fit, lower LLAMA_GPU_LAYERS by hand.
 # The GPU to use for the model (with split-mode = none), or for
 # intermediate results and KV (with split-mode = row) (default: 0)
 LLAMA_MAIN_GPU=0
