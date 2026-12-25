@@ -1,0 +1,106 @@
+services:
+
+  # ── llama.cpp inference server (CUDA / NVIDIA) ──────────────
+  llama-cuda-llm:
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda
+    container_name: llama-cuda-llm
+    hostname: llama-cuda-llm
+    restart: unless-stopped
+    tty: true
+
+    # Requires NVIDIA Container Toolkit on the host
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+    environment:
+      CUDA_VISIBLE_DEVICES: "${CUDA_VISIBLE_DEVICES:-0,1}"
+
+      # ── llama.cpp server env vars ───────────────────────────────────────────
+      LLAMA_ARG_HOST: "0.0.0.0"      # inside the container; host bind is set in "ports"
+      LLAMA_API_KEY: "${LLAMA_API_KEY:-}"
+      LLAMA_ARG_PORT: "5000"
+      LLAMA_ARG_CTX_SIZE: "${LLAMA_CONTEXT_LENGTH:-8192}"
+      LLAMA_ARG_UBATCH: "${LLAMA_UBATCH_LENGTH:-512}"
+      LLAMA_ARG_BATCH: "${LLAMA_BATCH_LENGTH:-2048}"
+      LLAMA_ARG_N_GPU_LAYERS: "${LLAMA_GPU_LAYERS:-99}"
+      LLAMA_ARG_SPLIT_MODE: "${LLAMA_SPLIT_MODE:-tensor}"
+      LLAMA_ARG_TENSOR_SPLIT: "${LLAMA_TENSOR_SPLIT:-1,1}"
+      LLAMA_ARG_MAIN_GPU: "${LLAMA_MAIN_GPU:-0}"
+      LLAMA_ARG_N_PARALLEL: "${LLAMA_PARALLEL:-1}"
+      LLAMA_ARG_FLASH_ATTN: "${LLAMA_FLASH_ATTN:-on}"
+      # q8_0 saves VRAM; with enough VRAM you can try f16
+      LLAMA_ARG_CACHE_TYPE_K: "${LLAMA_KV_TYPE_K:-q8_0}"
+      LLAMA_ARG_CACHE_TYPE_V: "${LLAMA_KV_TYPE_V:-q8_0}"
+      LLAMA_ARG_CONT_BATCHING: "${LLAMA_CONT_BATCHING:-true}"
+      LLAMA_ARG_KV_OFFLOAD: "${LLAMA_KV_OFFLOAD:-true}"
+      LLAMA_ARG_KV_UNIFIED: "${LLAMA_KV_UNIFIED:-true}"
+      LLAMA_ARG_REPACK: "${LLAMA_REPACK:-true}"
+      LLAMA_ARG_MMAP: "true"
+      LLAMA_ARG_MODELS_DIR: "/models"
+
+    command: >
+      --alias "${LLAMA_ALIAS:-local-model}"
+      --threads ${LLAMA_CPU_THREADS:-4}
+      --threads-batch ${LLAMA_CPU_THREADS:-4}
+      --sleep-idle-seconds ${LLAMA_SLEEP_IDLE:-300}
+      --warmup
+      ${LLAMA_DEFAULT_LLM_PRESET:-}
+      ${LLAMA_LLM_MODEL_ARG:-} ${LLAMA_LLM_MODEL_PATH:-}
+      --ctx-size ${LLAMA_CONTEXT_LENGTH:-8192}
+      --ubatch-size ${LLAMA_UBATCH_LENGTH:-512}
+      --batch-size ${LLAMA_BATCH_LENGTH:-2048}
+      --gpu-layers ${LLAMA_GPU_LAYERS:-99}
+      ${LLAMA_LOG_VERBOSITY_FLAG:-}
+      ${LLAMA_EXTRA_ARGS:-}
+
+    ports:
+      - "${LLAMA_HOST_IP:-127.0.0.1}:${LLAMA_HOST_PORT:-5000}:5000"
+
+    volumes:
+      - "${LLAMA_MODELS_LOCAL_DIR}:/models:ro"
+      - "${LLAMA_CACHE_DIR:-llama_cache}:/root/.cache"
+
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:5000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  # ── Open WebUI ──────────────────────────────────────────────────────────────
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: llama-open-webui
+    hostname: llama-open-webui
+    restart: unless-stopped
+
+    depends_on:
+      - llama-cuda-llm
+
+    environment:
+      OPENAI_API_BASE_URL: "http://llama-cuda-llm:5000/v1"
+      OPENAI_API_KEY: "${LLAMA_API_KEY:-not-used}"
+      WEBUI_SECRET_KEY: "${WEBUI_SECRET_KEY}"
+      ENABLE_OLLAMA_API: "false"
+
+    ports:
+      - "${WEBUI_HOST_IP:-127.0.0.1}:${WEBUI_HOST_PORT:-8080}:8080"
+
+    volumes:
+      - "${WEBUI_DATA:-webui_data}:/app/backend/data"
+
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  llama_cache:
+  webui_data:
