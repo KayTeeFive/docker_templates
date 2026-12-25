@@ -33,7 +33,13 @@ fi
 echo "Updating .env file..."
 sed -e "s|/home/dockeruser|${HOME}|g" -i .env
 
-export $(grep -v '^#' .env | xargs)
+if grep -q '^WEBUI_SECRET_KEY=$' .env; then
+    sed -i "s|^WEBUI_SECRET_KEY=$|WEBUI_SECRET_KEY=$(openssl rand -hex 32)|" .env
+fi
+
+set -a
+source .env
+set +a
 
 # ── Set log verbosity flag (overrides anything from .env) ─────────────────────
 if [ "$_LOG_VERBOSE" -eq 1 ]; then
@@ -42,31 +48,18 @@ else
     export LLAMA_LOG_VERBOSITY_FLAG="--log-verbosity ${_VERBOSITY_LEVEL}"
 fi
 
-echo "Launching OLLAMA AI..."
-echo "OLLAMA MODEL: ${LLAMA_MODEL}"
-echo "OLLAMA MODELS PATH: ${LLAMA_MODELS_DIR}"
-echo "OLLAMA DATA PATH: ${LLAMA_CACHE_DIR}"
-echo "Open-WEBUI DATA PATH: ${WEBUI_DATA}"
+echo "Launching llama.cpp..."
+echo "Model: ${LLAMA_ALIAS}"
+echo "Models path: ${LLAMA_MODELS_LOCAL_DIR}"
+echo "Cache path: ${LLAMA_CACHE_DIR}"
+echo "Open-WebUI data path: ${WEBUI_DATA}"
 
-if [[ ! -d ${LLAMA_MODELS_DIR} ]]; then
-    echo "OLLAMA models path ${LLAMA_MODELS_DIR} not found. Creating..."
-    mkdir -p ${LLAMA_MODELS_DIR}
-fi
+mkdir -p "${LLAMA_MODELS_LOCAL_DIR}" "${LLAMA_CACHE_DIR}" "${WEBUI_DATA}"
 
-if [[ ! -d ${LLAMA_CACHE_DIR} ]]; then
-    echo "OLLAMA cache path ${LLAMA_CACHE_DIR} not found. Creating..."
-    mkdir -p ${LLAMA_CACHE_DIR}
-fi
+echo "Starting Open-WebUI on http://${WEBUI_HOST_IP}:${WEBUI_HOST_PORT}..."
 
-if [[ ! -d ${WEBUI_DATA} ]]; then
-    echo "Open-WEBUI data path ${WEBUI_DATA} not found. Creating..."
-    mkdir -p ${WEBUI_DATA}
-fi
-
-echo "Starting service on http://${HOST_IP}:${HOST_PORT}..."
-
-docker container rm '/llama-open-webui'
-docker rm llama-sycl-llm
-docker rm open-webui
+docker compose -f docker-compose-sycl.yml down
+# container name is shared between the backend variants
+docker rm llama-open-webui 2>/dev/null || true
 
 docker compose -f docker-compose-sycl.yml up

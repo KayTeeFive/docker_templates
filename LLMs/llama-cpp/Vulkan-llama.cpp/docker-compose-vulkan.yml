@@ -29,8 +29,9 @@ services:
       # VK_ICD_FILENAMES: "/usr/share/vulkan/icd.d/intel_icd.json:/usr/share/vulkan/icd.d/intel_hasvk_icd.json"
 
       # ── llama.cpp server env vars ───────────────────────────────────────────
-      LLAMA_ARG_HOST: "${LLAMA_HOST_IP:-0.0.0.0}"
-      LLAMA_ARG_PORT: "${LLAMA_HOST_PORT:-5000}"
+      LLAMA_ARG_HOST: "0.0.0.0"      # inside the container; host bind is set in "ports"
+      LLAMA_API_KEY: "${LLAMA_API_KEY:-}"
+      LLAMA_ARG_PORT: "5000"
       LLAMA_ARG_CTX_SIZE: "${LLAMA_CONTEXT_LENGTH:-8192}"
       LLAMA_ARG_UBATCH: "${LLAMA_UBATCH_LENGTH:-512}"
       LLAMA_ARG_BATCH: "${LLAMA_BATCH_LENGTH:-2048}"
@@ -65,9 +66,8 @@ services:
       --ubatch-size ${LLAMA_UBATCH_LENGTH:-512}
       --batch-size ${LLAMA_BATCH_LENGTH:-2048}
       --gpu-layers ${LLAMA_GPU_LAYERS:-99}
-      --host ${LLAMA_HOST_IP:-0.0.0.0}
-      --port ${LLAMA_HOST_PORT:-5000}
       ${LLAMA_LOG_VERBOSITY_FLAG:-}
+      ${LLAMA_EXTRA_ARGS:-}
 
     ports:
       - "${LLAMA_HOST_IP:-127.0.0.1}:${LLAMA_HOST_PORT:-5000}:5000"
@@ -94,8 +94,8 @@ services:
       - llama-vulkan-llm
 
     environment:
-      OPENAI_API_BASE_URL: "http://llama-rocm-llm:5000/v1"
-      OPENAI_API_KEY: "not-used"
+      OPENAI_API_BASE_URL: "http://llama-vulkan-llm:5000/v1"
+      OPENAI_API_KEY: "${LLAMA_API_KEY:-not-used}"
       WEBUI_SECRET_KEY: "${WEBUI_SECRET_KEY}"
       ENABLE_OLLAMA_API: "false"
 

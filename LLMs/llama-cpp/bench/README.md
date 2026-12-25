@@ -11,9 +11,10 @@ Benchmark suite for measuring **prompt-processing (PP)** and
 | `bench-cuda.sh`   | NVIDIA CUDA                   | `ghcr.io/ggml-org/llama.cpp:full-cuda`   |
 | `bench-all.sh`    | all of the above              | —                                        |
 
-> **CUDA note:** `bench-cuda.sh` requires the
+> **CUDA note:** `bench-cuda.sh` passes the GPU through manually and does not need the toolkit.
+> The CUDA compose template and `list-devices.sh` require the
 > [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
-> on the host so `docker run --gpus all` can expose the GPU(s).
+> on the host.
 
 ### Installing the NVIDIA Container Toolkit
 

@@ -17,14 +17,15 @@ services:
     # the binary only looks for the LLAMA_ARG_* env vars listed in --help.
     environment:
       # ── Intel / SYCL ───────────────────────────────────────────────────────
-      SYCL_DEVICE_FILTER: "level_zero:gpu:0"   # target Arc B50 specifically
+      SYCL_DEVICE_FILTER: "${SYCL_DEVICE_FILTER:-level_zero:gpu:0}"
       SYCL_ENABLE_F16: "1"                     # native FP16 on Xe-HPG
       ZES_ENABLE_SYSMAN: "1"                   # power / thermal readouts
       # SYCL_ENABLE_GRAPH: "1"               # command-graph opt; enable when driver ≥ 1.3.29454
 
       # ── llama.cpp server recognised env vars ───────────────────────────────
-      LLAMA_ARG_HOST: "${LLAMA_HOST_IP:-0.0.0.0}"
-      LLAMA_ARG_PORT: "${LLAMA_HOST_PORT:-5000}"
+      LLAMA_ARG_HOST: "0.0.0.0"      # inside the container; host bind is set in "ports"
+      LLAMA_API_KEY: "${LLAMA_API_KEY:-}"
+      LLAMA_ARG_PORT: "5000"
       LLAMA_ARG_CTX_SIZE: "${LLAMA_CONTEXT_LENGTH:-8192}"
       LLAMA_ARG_UBATCH: "${LLAMA_UBATCH_LENGTH:-512}"
       LLAMA_ARG_BATCH: "${LLAMA_BATCH_LENGTH:-2048}"
@@ -59,9 +60,8 @@ services:
       --ubatch-size ${LLAMA_UBATCH_LENGTH:-512}
       --batch-size ${LLAMA_BATCH_LENGTH:-2048}
       --gpu-layers ${LLAMA_GPU_LAYERS:-99}
-      --host ${LLAMA_HOST_IP:-0.0.0.0}
-      --port ${LLAMA_HOST_PORT:-5000}
       ${LLAMA_LOG_VERBOSITY_FLAG:-}
+      ${LLAMA_EXTRA_ARGS:-}
 
     ports:
       - "${LLAMA_HOST_IP:-127.0.0.1}:${LLAMA_HOST_PORT:-5000}:5000"
@@ -95,8 +95,8 @@ services:
     environment:
       # Point WebUI at the llama.cpp OpenAI-compatible endpoint.
       # OPENAI_API_BASE_URL (not BASE_URL) is the correct variable name.
-      OPENAI_API_BASE_URL: "http://llama-rocm-llm:5000/v1"
-      OPENAI_API_KEY: "not-used"             # llama.cpp doesn't require one by default
+      OPENAI_API_BASE_URL: "http://llama-sycl-llm:5000/v1"
+      OPENAI_API_KEY: "${LLAMA_API_KEY:-not-used}"
       WEBUI_SECRET_KEY: "${WEBUI_SECRET_KEY}"
       # Optional: disable Ollama backend so WebUI doesn't try localhost:11434
       ENABLE_OLLAMA_API: "false"
