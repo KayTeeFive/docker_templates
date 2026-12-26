@@ -1,6 +1,60 @@
 # LLAMA.CPP
 
-TBD
+Docker Compose templates for `llama-server` + Open WebUI.
+
+| Directory          | Backend                       | Start               |
+|--------------------|-------------------------------|---------------------|
+| `CUDA-llama.cpp`   | NVIDIA CUDA                   | `./start-cuda.sh`   |
+| `ROCm-llama.cpp`   | AMD ROCm                      | `./start-rocm.sh`   |
+| `Vulkan-llama.cpp` | Vulkan (AMD / Intel / NVIDIA) | `./start-vulkan.sh` |
+| `Intel-llama.cpp`  | Intel SYCL                    | `./start-sycl.sh`   |
+
+Benchmarks: [bench/README.md](bench/README.md).
+
+## Configuration
+
+The first start copies `env-file.template` to `.env`. Later template changes are **not** applied to an existing `.env`.
+
+| Variable            | Default     | Description                                                            |
+|---------------------|-------------|------------------------------------------------------------------------|
+| `LLAMA_HOST_IP`     | `127.0.0.1` | Host address the API is published on. Set `LLAMA_API_KEY` if exposed. |
+| `LLAMA_HOST_PORT`   | `5000`      | Host port of the API                                                   |
+| `LLAMA_SPLIT_MODE`  | `tensor`    | How the model is split between GPUs                                    |
+| `LLAMA_GPU_LAYERS`  | `auto`      | Number of layers in VRAM                                               |
+| `LLAMA_CPU_THREADS` | `-1`        | CPU threads, `-1` = auto. Auto ignores docker CPU limits.              |
+| `LLAMA_EXTRA_ARGS`  | empty       | Extra `llama-server` arguments, quoted                                 |
+
+To run your own model set `LLAMA_LLM_MODEL_ARG` and `LLAMA_LLM_MODEL_PATH`, and comment out `LLAMA_DEFAULT_LLM_PRESET`.
+
+## Memory placement: VRAM and RAM
+
+`--fit` is on by default. It sets the unset arguments so that the model fits in device memory.
+The same three blocks are ready to uncomment in the `Memory placement` section of each `env-file.template`.
+
+| # | Case                          | `LLAMA_SPLIT_MODE` | `LLAMA_EXTRA_ARGS`                         |
+|---|-------------------------------|--------------------|--------------------------------------------|
+| 1 | Model fits in VRAM            | `tensor`           | empty                                      |
+| 2 | Model is bigger than VRAM     | `layer`            | `'--fit-target 2048'`                      |
+| 3 | MoE model bigger than VRAM    | `layer`            | `'--fit-target 2048 --moe-cache-mib 6000'` |
+
+Keep `LLAMA_GPU_LAYERS=auto` in all three cases.
+
+`--fit` does **not** work:
+
+- with split mode `tensor`;
+- with a manual `--tensor-split` on 2+ GPUs;
+- with a manual number of GPU layers;
+- with manual tensor placement (`--cpu-moe`, `--n-cpu-moe`, `--override-tensor`).
+
+In these cases, if the model does not fit, lower `LLAMA_GPU_LAYERS` or `LLAMA_CONTEXT_LENGTH` by hand.
+
+### MoE expert cache
+
+- `--moe-cache-mib N` keeps the most used experts, that live in RAM, in VRAM. `N` is the total size in MiB, split between GPUs. It is off by default.
+- It does not support split mode `tensor`.
+- `--moe-cache-fit` picks the cache size from the free memory: `LLAMA_EXTRA_ARGS='--moe-cache-fit'`. Arguments already set by the compose file (batch sizes, mmap) are kept.
+- These are recent options: update the image first (`docker compose -f docker-compose-<backend>.yml pull`).
+- The gain depends on the hardware and the model. Compare the speed with and without the cache.
 
 # KV Cache Quantization
 
@@ -35,8 +89,8 @@ KV cache supports the following formats:
 ## Default High-Accuracy Baseline
 
 ```bash
---kv-type-k q8_0
---kv-type-v q8_0
+--cache-type-k q8_0
+--cache-type-v q8_0
 ```
 
 **Properties**
@@ -90,8 +144,8 @@ KV cache supports the following formats:
 
 ## Balanced Configuration
 ```
---kv-type-k q8_0
---kv-type-v q5_1
+--cache-type-k q8_0
+--cache-type-v q5_1
 ```
 
 **Properties**
@@ -106,8 +160,8 @@ KV cache supports the following formats:
 
 ## Memory-Efficient Configuration
 ```
---kv-type-k q5_1
---kv-type-v q5_1
+--cache-type-k q5_1
+--cache-type-v q5_1
 ```
 
 Properties
@@ -118,8 +172,8 @@ Properties
 
 ## Aggressive Compression (Experimental)
 ```
---kv-type-k q5_1
---kv-type-v q4_1
+--cache-type-k q5_1
+--cache-type-v q4_1
 ```
 
 **Properties**

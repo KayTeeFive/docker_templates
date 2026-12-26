@@ -74,6 +74,7 @@ LLAMA_CONT_BATCHING=true
 # 'auto' = let llama.cpp decide based on model and hardware capabilities
 LLAMA_FLASH_ATTN=on
 
+# ── Memory placement ───────────────────────────────────────────────────────────
 # auto  = with split mode 'layer' or 'row' --fit picks what goes to VRAM, the rest stays in RAM;
 #         with 'tensor' --fit is not available and all layers go to the GPUs.
 # Set an exact number to offload only part of the layers.
@@ -94,6 +95,36 @@ LLAMA_SPLIT_MODE=tensor
 #   - with split mode 'tensor';
 #   - with a manual --tensor-split on 2+ GPUs (in 'layer' mode too).
 # In both cases, if the model does not fit, lower LLAMA_GPU_LAYERS by hand.
+
+# Extra llama-server arguments.
+# Quote the value. Auto-fit (--fit) does not work with split mode 'tensor':
+# if a model does not fit in VRAM, lower LLAMA_GPU_LAYERS / LLAMA_CONTEXT_LENGTH,
+# or keep MoE experts in RAM, e.g. '--cpu-moe'
+LLAMA_EXTRA_ARGS=
+
+# ── Memory placement profiles ──────────────────────────────────────────────────
+# LLAMA_SPLIT_MODE, LLAMA_GPU_LAYERS and LLAMA_EXTRA_ARGS depend on each other.
+# Uncomment ONE block. These lines override the values set above.
+#
+# 1) Model fits in VRAM (default setup)
+#LLAMA_SPLIT_MODE=tensor
+#LLAMA_GPU_LAYERS=auto
+#LLAMA_EXTRA_ARGS=
+#
+# 2) Model is bigger than VRAM: --fit splits it between VRAM and RAM
+#    --fit-target = MiB left free on each GPU (default 1024)
+#LLAMA_SPLIT_MODE=layer
+#LLAMA_GPU_LAYERS=auto
+#LLAMA_EXTRA_ARGS='--fit-target 2048'
+#
+# 3) MoE model bigger than VRAM, with a cache of hot experts in VRAM
+#    --moe-cache-mib is the TOTAL size, split between GPUs.
+#    The MoE cache does not work with split mode 'tensor'.
+#LLAMA_SPLIT_MODE=layer
+#LLAMA_GPU_LAYERS=auto
+#LLAMA_EXTRA_ARGS='--fit-target 2048 --moe-cache-mib 6000'
+# ── End of memory placement ────────────────────────────────────────────────────
+
 # The GPU to use for the model (with split-mode = none), or for
 # intermediate results and KV (with split-mode = row) (default: 0)
 LLAMA_MAIN_GPU=0
@@ -139,12 +170,6 @@ WEBUI_DATA=/home/dockeruser/.webui_data
 WEBUI_SECRET_KEY=
 # Set it if LLAMA_HOST_IP is not 127.0.0.1
 LLAMA_API_KEY=
-
-# ── Extra llama-server arguments ───────────────────────────────────────────────
-# Quote the value. Auto-fit (--fit) does not work with split mode 'tensor':
-# if a model does not fit in VRAM, lower LLAMA_GPU_LAYERS / LLAMA_CONTEXT_LENGTH,
-# or keep MoE experts in RAM, e.g. '--cpu-moe'
-LLAMA_EXTRA_ARGS=
 
 # ── Logging ────────────────────────────────────────────────────────────────────
 # Can be overridden at runtime via start-vulkan.sh flags:
