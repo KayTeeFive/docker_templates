@@ -21,7 +21,7 @@ The first start copies `env-file.template` to `.env`. Later template changes are
 | `LLAMA_HOST_PORT`   | `5000`      | Host port of the API                                                   |
 | `LLAMA_SPLIT_MODE`  | `tensor`    | How the model is split between GPUs                                    |
 | `LLAMA_GPU_LAYERS`  | `auto`      | Number of layers in VRAM                                               |
-| `LLAMA_CPU_THREADS` | `-1`        | CPU threads, `-1` = auto. Auto ignores docker CPU limits.              |
+| `LLAMA_CPU_THREADS` | empty       | CPU threads, empty = auto (physical cores). Auto ignores docker CPU limits. |
 | `LLAMA_EXTRA_ARGS`  | empty       | Extra `llama-server` arguments, quoted                                 |
 
 To run your own model set `LLAMA_LLM_MODEL_ARG` and `LLAMA_LLM_MODEL_PATH`, and comment out `LLAMA_DEFAULT_LLM_PRESET`.
@@ -29,7 +29,7 @@ To run your own model set `LLAMA_LLM_MODEL_ARG` and `LLAMA_LLM_MODEL_PATH`, and 
 ## Memory placement: VRAM and RAM
 
 `--fit` is on by default. It sets the unset arguments so that the model fits in device memory.
-The same three blocks are ready to uncomment in the `Memory placement` section of each `env-file.template`.
+The same blocks (plus `--moe-cache-fit` as block 4) are ready to uncomment in the `Memory placement` section of each `env-file.template`.
 
 | # | Case                          | `LLAMA_SPLIT_MODE` | `LLAMA_EXTRA_ARGS`                         |
 |---|-------------------------------|--------------------|--------------------------------------------|
@@ -52,9 +52,31 @@ In these cases, if the model does not fit, lower `LLAMA_GPU_LAYERS` or `LLAMA_CO
 
 - `--moe-cache-mib N` keeps the most used experts, that live in RAM, in VRAM. `N` is the total size in MiB, split between GPUs. It is off by default.
 - It does not support split mode `tensor`.
-- `--moe-cache-fit` picks the cache size from the free memory: `LLAMA_EXTRA_ARGS='--moe-cache-fit'`. Arguments already set by the compose file (batch sizes, mmap) are kept.
+- `--moe-cache-fit` picks the cache arguments automatically, see below.
 - These are recent options: update the image first (`docker compose -f docker-compose-<backend>.yml pull`).
 - The gain depends on the hardware and the model. Compare the speed with and without the cache.
+
+### Automatic MoE cache: `--moe-cache-fit`
+
+```bash
+LLAMA_SPLIT_MODE=layer
+LLAMA_GPU_LAYERS=auto
+LLAMA_EXTRA_ARGS='--moe-cache-fit'
+```
+
+At model load it looks at the free memory and picks the arguments that are not given:
+
+| Argument           | Choice                                                                                   |
+|--------------------|------------------------------------------------------------------------------------------|
+| Expert placement   | Model fits in VRAM: unchanged, no cache. Otherwise all experts stay in RAM (`--cpu-moe`) |
+| `--moe-cache-mib`  | Free VRAM minus model, context, compute buffers and the `--fit-target` margin            |
+| `--load-mode`      | May pin the experts in RAM (CUDA), if there is enough free RAM                           |
+| Batch sizes        | Not changed here: the compose files always set them                                      |
+
+- `--moe-cache-cpu-share` is not picked. llama.cpp has `scripts/moe-cache-tune.py` to measure it.
+- With split mode `tensor` it only logs a warning and changes nothing.
+- The log prints what was picked, with a command line that gives the same result.
+- You can combine it with your own values, for example `'--moe-cache-fit --fit-target 2048'`.
 
 # KV Cache Quantization
 
